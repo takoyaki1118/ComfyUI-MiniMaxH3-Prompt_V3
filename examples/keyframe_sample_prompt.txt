@@ -1,0 +1,25 @@
+# status: OK [refs] character_image→<Picture 1>, keyframe_1_image→<Picture 2>, keyframe_2_image→<Picture 3>, keyframe_3_image→<Picture 4>, keyframe_4_image→<Picture 5> | keyframe_1@0.0s, keyframe_2@5.0s, keyframe_3@10.0s, keyframe_4@15.0s
+
+subject_definitions:
+<Subject 1> is the woman depicted in the character reference image (<Picture 1>). long dark hair, blue eyes. Maintain the exact face, hair, skin tone, and body proportions of the reference throughout the video; only her expression, pose, and movement change. Her clothing follows the keyframe references and the shot description.
+<Picture 2> is keyframe 1 of [Shot 1], the guide for the opening of the shot, defining the composition, pose, framing, scene, and stage of the action at that moment; minor details may differ.
+<Picture 3> is keyframe 2 of [Shot 1], the guide for the second phase of the shot, defining the composition, pose, framing, scene, and stage of the action at that moment; minor details may differ.
+<Picture 4> is keyframe 3 of [Shot 1], the guide for the third phase of the shot, defining the composition, pose, framing, scene, and stage of the action at that moment; minor details may differ.
+<Picture 5> is keyframe 4 of [Shot 1], the guide for the final moment of the shot, defining the composition, pose, framing, scene, and stage of the action at that moment; minor details may differ.
+
+summary: [keyframe completion + reference generation] The target video is one continuous shot of <Subject 1> that passes through the keyframe references in order, moving continuously between them without cuts. The appearance of <Subject 1> is strictly locked to the character reference (<Picture 1>), even where a keyframe image shows a different person.
+
+retention_analysis:
+<Subject 1> (appears in [Shot 1]): fully_preserved - the exact face, hair, skin tone, and body proportions from <Picture 1> remain consistent in every keyframe and between them, while her clothing may change as shown in the keyframes.
+<Picture 2> ([Shot 1] keyframe 1, opening): partially_preserved - the composition, pose, framing, scene, and stage of the action of <Picture 2> are followed at the opening of the shot, with minor details allowed to change (excluding subject identity mapping).
+<Picture 3> ([Shot 1] keyframe 2, second phase): partially_preserved - the composition, pose, framing, scene, and stage of the action of <Picture 3> are followed at the second phase of the shot, with minor details allowed to change (excluding subject identity mapping).
+<Picture 4> ([Shot 1] keyframe 3, third phase): partially_preserved - the composition, pose, framing, scene, and stage of the action of <Picture 4> are followed at the third phase of the shot, with minor details allowed to change (excluding subject identity mapping).
+<Picture 5> ([Shot 1] keyframe 4, final moment): partially_preserved - the composition, pose, framing, scene, and stage of the action of <Picture 5> are followed at the final moment of the shot, with minor details allowed to change (excluding subject identity mapping).
+
+detailed_description:
+A fixed wide shot in soft window light, gentle handheld sway.
+[Shot 1] <Subject 1> slowly raises her arms and turns toward the camera. <Subject 1> (S1) speaks a line. The shot begins close to the composition and pose of <Picture 2>. Around the 5.0-second mark, it moves through a composition and pose close to <Picture 3>. Around the 10.0-second mark, it moves through a composition and pose close to <Picture 4>. The shot ends close to the composition and pose of <Picture 5>. Between these keyframes, <Subject 1> moves continuously and naturally from one pose and composition to the next in a single unbroken shot, without cuts or frozen stills; the keyframes are moments within the motion, not separate scenes.
+  <Subject 1> (S1) says, <d>[Japanese] こっちを見て</d>
+
+overall_soundscape: Quiet room tone, soft fabric rustling.
+non_diegetic_music: N/A

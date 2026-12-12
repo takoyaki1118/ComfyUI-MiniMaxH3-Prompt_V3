@@ -1,0 +1,25 @@
+# シンプル1ショットのサンプル（女性キャラ1枚 + フレーム参照 + 音声参照、セリフあり）
+# フレーム参照が OFF / 未接続の場合は男性・フレームの記述が入らず、
+# 音声参照が OFF / 未接続の場合は <Audio 1> の記述が入らない。
+# status: OK [refs] character_image→<Picture 1>, frame_image→<Picture 2>, audio→<Audio 1>
+
+subject_definitions:
+<Subject 1> is the woman depicted in the character reference image (<Picture 1>). Maintain the exact face, hair, clothing, skin tone, and body proportions of the reference. She replaces the woman shown in the frame reference (<Picture 2>): her face, hairstyle, hair color, skin tone, body type, and proportions are taken from <Picture 1>, not from <Picture 2>. She is dressed in the outfit worn in <Picture 1>, replacing the clothing of the woman in <Picture 2>, and she keeps wearing that outfit throughout the video.
+<Subject 2> is the man shown in the frame reference (<Picture 2>). He is the same man throughout the video; his appearance, his position relative to <Subject 1>, and his action are retained as shown in <Picture 2>.
+<Picture 2> is the first frame of [Shot 1], establishing the pose, framing, and composition of <Subject 1> and <Subject 2>; some details may differ. The woman in this image is replaced by <Subject 1>.
+<Audio 1> is the voice-timbre reference for <Subject 1> (S1). The lip movements of <Subject 1> are synchronized to it.
+
+summary: [keyframe completion + reference generation + audio reference] The target video starts from an opening based on <Picture 2> and continues as one continuous shot of <Subject 1> and <Subject 2>. The appearance of <Subject 1> is strictly locked to the character reference (<Picture 1>). <Subject 2> and the relative positions and action of the two follow the frame reference (<Picture 2>). The voice of <Subject 1> follows <Audio 1>.
+
+retention_analysis:
+<Subject 1> (appears in [Shot 1]): fully_preserved - the exact face, hair, clothing, skin tone, and body proportions from <Picture 1> remain consistent; only expression, pose, and movement change as described.
+<Subject 2> (appears in [Shot 1]): partially_preserved - his appearance, position relative to <Subject 1>, and action from <Picture 2> are retained.
+<Picture 2> ([Shot 1] first frame): partially_preserved - the video opens on the general composition, pose, and framing of <Picture 2>, with some details changed (excluding the woman's identity and clothing mapping).
+<Audio 1>: reference - the target speaker follows <Audio 1>'s voice timbre and measured delivery without copying the original signal.
+
+detailed_description:
+[Shot 1] They embrace each other closely. <Subject 1> (S1) speaks a line. <Subject 2> does not speak.
+  <Subject 1> (S1) says, <d>[Japanese] あん… だめ、そんなに激しくしたら…</d>
+
+overall_soundscape: N/A
+non_diegetic_music: N/A

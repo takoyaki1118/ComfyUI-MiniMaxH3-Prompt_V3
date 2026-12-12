@@ -1,10 +1,12 @@
 """Simple系「女性キャラ1枚 + キーフレーム4枚」用コンパイラ（ComfyUI 非依存）。
 
 想定する使い方:
-  - 女性キャラクター参照は1枚だけ。その人物の同一性（顔・髪・体型）は
-    キャラ参照で固定する。
-  - キーフレームは最大4枚。画面・ポーズ・動作の進行を示すガイドであり、
+  - 女性キャラクター参照は1枚だけ。キーフレーム画像に映った女性の被写体を、
+    キャラ参照の女性（顔・髪型・髪色・肌の色・体型）で置き換える。
+    服装もキャラ参照の服装を着せる（include_clothing で切替）。
+  - キーフレームは最大4枚。動画における女性と男性の位置関係と動作のガイドであり、
     1枚目=冒頭、2枚目=約1/3、3枚目=約2/3、4枚目=終端の時刻に置く。
+    男性（<Subject 2>）の見た目・位置関係・動作はキーフレーム側を残す。
   - 各参照は enable の ON/OFF だけで切り替える。OFF のキーフレームがあっても
     残りのキーフレームの時刻（スロット位置）は動かない。
   - Picture の採番は character -> keyframe_1 -> ... -> keyframe_4 の順で、
@@ -107,7 +109,7 @@ def make_keyframe_bundle(char=None, keyframes=None):
         elif len(char.images) > 1:
             warn("character は先頭の1枚だけ使います")
     else:
-        warn("character 参照が無いため、人物の同一性はキーフレーム画像に寄ります")
+        warn("character 参照が無いため、女性の同一性はキーフレーム画像に寄ります")
     for slot, ref in sorted(slots.items()):
         if not ref.images:
             err(f"keyframe_{slot}: 画像がありません")
@@ -138,68 +140,99 @@ def _time_phrase(slot, duration):
 
 
 def _render(b):
-    """(defs, rets, summary) を返す。"""
+    """(defs, rets, summary) を返す。
+
+    キーフレームには女性と男性が映っている前提。女性はキャラ参照の女性で
+    置き換え、男性と二人の位置関係・動作はキーフレーム側をガイドとして残す。
+    """
     c = b.char
     defs, rets = [], []
+    kf_pics = ", ".join(f"<Picture {b.keyframe_pic(s)}>" for s in sorted(b.keyframes))
 
-    # ---- 人物（女性キャラ1枚で同一性を固定）
+    # ---- 女性（キャラ参照1枚でキーフレームの女性を置き換える）
     if c and c.images:
-        clothing = ("clothing, " if c.include_clothing else "")
-        lock = f"face, hair, {clothing}skin tone, and body proportions"
+        outfit = (
+            " She is dressed in the outfit worn in <Picture 1>, replacing the clothing of the "
+            "woman in the keyframe references, and she keeps wearing that outfit throughout the video."
+            if c.include_clothing else
+            " Her clothing follows the clothing of the woman in the keyframe references.")
         defs.append(
-            f"<Subject 1> is the woman depicted in the character reference image (<Picture 1>)."
-            f"{_sentence(c.desc)} Maintain the exact {lock} of the reference throughout the video; "
-            "only her expression, pose, and movement change."
-            + ("" if c.include_clothing else
-               " Her clothing follows the keyframe references and the shot description."))
+            f"<Subject 1> is the woman from the character reference image (<Picture 1>)."
+            f"{_sentence(c.desc)} She replaces the woman shown in each keyframe reference: her face, "
+            "hairstyle, hair color, skin tone, body type, and proportions are taken from <Picture 1>, "
+            f"not from the keyframe images.{outfit} Only her expression, pose, and movement follow "
+            "the keyframes.")
         rets.append(
-            f"<Subject 1> (appears in {SHOT}): fully_preserved - the exact {lock} from <Picture 1> "
-            "remain consistent in every keyframe and between them"
-            + ("." if c.include_clothing else
-               ", while her clothing may change as shown in the keyframes."))
-        identity = ("The appearance of <Subject 1> is strictly locked to the character reference "
-                    "(<Picture 1>), even where a keyframe image shows a different person.")
+            f"<Subject 1> (appears in {SHOT}): fully_preserved - the face, hairstyle, hair color, "
+            "skin tone, body type, and proportions from <Picture 1> replace those of the woman in "
+            "every keyframe and remain consistent between them"
+            + (", and she wears the outfit from <Picture 1> throughout."
+               if c.include_clothing else
+               ", while her clothing follows the keyframes."))
+        identity = ("<Subject 1> from the character reference (<Picture 1>)"
+                    + (", dressed in the outfit from <Picture 1>," if c.include_clothing else "")
+                    + " takes the place of the woman in the keyframe references")
     else:
         first_pic = b.keyframe_pic(min(b.keyframes)) if b.keyframes else 0
         defs.append(
             f"<Subject 1> is the woman shown in the keyframe reference images, first seen in "
-            f"<Picture {first_pic}>, with the same face, hair, skin tone, and body proportions throughout.")
+            f"<Picture {first_pic}>, with the same face, hairstyle, hair color, skin tone, and body "
+            "type throughout.")
         rets.append(
             f"<Subject 1> (appears in {SHOT}): fully_preserved - her identity stays consistent "
             "across all keyframes and between them.")
-        identity = "The identity of <Subject 1> stays consistent across the keyframes."
+        identity = "The identity of <Subject 1> stays consistent across the keyframes"
 
-    # ---- キーフレーム（画面・ポーズ・動作進行のガイド）
+    # ---- 男性（キーフレーム側の見た目・位置関係・動作を残す）
+    defs.append(
+        f"<Subject 2> is the man shown in the keyframe references ({kf_pics}). He is the same "
+        "man throughout the video; his appearance, his position relative to <Subject 1>, and "
+        "his action in each keyframe are retained as shown in the keyframe references.")
+    rets.append(
+        f"<Subject 2> (appears in {SHOT}): partially_preserved - his appearance and his "
+        "position relative to <Subject 1> and his action follow the keyframe references at "
+        "each stage of the shot.")
+
+    # ---- キーフレーム（女性と男性の位置関係と動作のガイド）
+    guide_what = ("composition, framing, scene, the relative positions of <Subject 1> and "
+                  "<Subject 2>, and the stage of their action")
     for slot in sorted(b.keyframes):
         ref = b.keyframes[slot]
         pic = f"<Picture {b.keyframe_pic(slot)}>"
         where = SLOT_NAMES[slot]
+        replace_note = (" The woman in this image is replaced by <Subject 1>."
+                        if c and c.images else "")
         if ref.retention == "fully_preserved":
             defs.append(
                 f"{pic} is keyframe {slot} of {SHOT}, the {where} of the shot, showing the exact "
-                f"composition, pose, framing, scene, and lighting of that moment.{_sentence(ref.desc)}")
-            what = (f"the exact composition, pose, framing, scene, and lighting of {pic} are reproduced "
+                f"{guide_what}, and lighting of that moment.{replace_note}{_sentence(ref.desc)}")
+            what = (f"the exact {guide_what}, and lighting of {pic} are reproduced "
                     f"at the {where} of the shot")
         elif ref.retention == "weak_reference":
             defs.append(
                 f"{pic} is keyframe {slot} of {SHOT}, a loose guide for the {where} of the shot, "
-                f"suggesting the general action phase, composition, and atmosphere.{_sentence(ref.desc)}")
+                f"suggesting the general action phase, composition, and atmosphere."
+                f"{replace_note}{_sentence(ref.desc)}")
             what = (f"only the broad action phase, composition, and atmosphere of {pic} are suggested "
                     f"at the {where} of the shot")
         else:  # partially_preserved（既定: ガイドとして使う）
             defs.append(
                 f"{pic} is keyframe {slot} of {SHOT}, the guide for the {where} of the shot, defining "
-                f"the composition, pose, framing, scene, and stage of the action at that moment; "
-                f"minor details may differ.{_sentence(ref.desc)}")
-            what = (f"the composition, pose, framing, scene, and stage of the action of {pic} are "
-                    f"followed at the {where} of the shot, with minor details allowed to change")
-        excl = " (excluding subject identity mapping)" if c and c.images else ""
+                f"the {guide_what} at that moment; minor details may differ."
+                f"{replace_note}{_sentence(ref.desc)}")
+            what = (f"the {guide_what} of {pic} are followed at the {where} of the shot, "
+                    "with minor details allowed to change")
+        if c and c.images:
+            excl = (" (excluding the woman's identity"
+                    + (" and clothing" if c.include_clothing else "") + " mapping)")
+        else:
+            excl = ""
         rets.append(f"{pic} ({SHOT} keyframe {slot}, {where}): {ref.retention} - {what}{excl}.")
 
     tasks = "keyframe completion + reference generation" if c and c.images else "keyframe completion"
-    summary = (f"[{tasks}] The target video is one continuous shot of <Subject 1> that passes through "
-               "the keyframe references in order, moving continuously between them without cuts. "
-               + identity)
+    summary = (f"[{tasks}] The target video is one continuous shot in which {identity}, "
+               "while <Subject 2> and the relative positions and action of the two follow "
+               "the keyframe references in order, moving continuously between them without cuts.")
     return "\n".join(defs), "\n".join(rets), summary
 
 
@@ -211,10 +244,10 @@ def _sequence_text(b, duration):
         pic = f"<Picture {b.keyframe_pic(slot)}>"
         ref = b.keyframes[slot]
         exact = ref.retention == "fully_preserved"
-        in_pose = (f"in the composition and pose of {pic}" if exact
-                   else f"close to the composition and pose of {pic}")
-        through_pose = (f"through the composition and pose of {pic}" if exact
-                        else f"through a composition and pose close to {pic}")
+        pose = "the composition and the relative positions of <Subject 1> and <Subject 2>"
+        in_pose = (f"in {pose} of {pic}" if exact else f"close to {pose} of {pic}")
+        through_pose = (f"through {pose} of {pic}" if exact
+                        else f"through a composition and action phase close to {pic}")
         when = _time_phrase(slot, duration)
         if slot == 1:
             parts.append(f"The shot begins {in_pose}.")
@@ -228,9 +261,9 @@ def _sequence_text(b, duration):
             parts.append(f"{lead} moves {through_pose}.")
     if len(slots) >= 2:
         parts.append(
-            "Between these keyframes, <Subject 1> moves continuously and naturally from one pose and "
-            "composition to the next in a single unbroken shot, without cuts or frozen stills; "
-            "the keyframes are moments within the motion, not separate scenes.")
+            "Between these keyframes, <Subject 1> and <Subject 2> move continuously and naturally "
+            "from one position and action phase to the next in a single unbroken shot, without "
+            "cuts or frozen stills; the keyframes are moments within the motion, not separate scenes.")
     return " ".join(parts)
 
 
@@ -254,10 +287,10 @@ def generate_keyframe(b, duration=15.0, shot_text="", dialogue="", style_text=""
 
     body = normalize_and_strip_shot(shot_text)
     if not body:
-        body = "<Subject 1> performs the action shown across the keyframe references."
+        body = "<Subject 1> and <Subject 2> perform the action shown across the keyframe references."
     line = clean_dialogue_text(dialogue)
     if line and auto_speech_cue and "speaks" not in body:
-        body += " <Subject 1> (S1) speaks a line."
+        body += " <Subject 1> (S1) speaks a line. <Subject 2> does not speak."
     sequence = _sequence_text(b, duration)
     shot = f"{SHOT} {body} {sequence}".strip()
     if line:

@@ -65,20 +65,25 @@ class GenerateTest(unittest.TestCase):
                     "detailed_description:", "overall_soundscape:", "non_diegetic_music:"]
         positions = [prompt.index(s) for s in sections]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn("<Subject 1> is the woman depicted in the character reference image (<Picture 1>)", prompt)
+        self.assertIn("<Subject 1> is the woman from the character reference image (<Picture 1>)", prompt)
+        self.assertIn("She replaces the woman shown in each keyframe reference", prompt)
+        self.assertIn("face, hairstyle, hair color, skin tone, body type", prompt)
+        self.assertIn("dressed in the outfit worn in <Picture 1>", prompt)
+        self.assertIn("<Subject 2> is the man shown in the keyframe references", prompt)
+        self.assertIn("position relative to <Subject 1>", prompt)
         self.assertIn("<Picture 2> is keyframe 1 of [Shot 1]", prompt)
         self.assertIn("<Picture 5> is keyframe 4 of [Shot 1]", prompt)
-        self.assertIn("excluding subject identity mapping", prompt)
-        self.assertIn("The shot begins close to the composition and pose of <Picture 2>.", prompt)
+        self.assertIn("excluding the woman's identity and clothing mapping", prompt)
+        self.assertIn("The shot begins close to the composition and the relative positions of <Subject 1> and <Subject 2> of <Picture 2>.", prompt)
         self.assertIn("Around the 5.0-second mark", prompt)
         self.assertIn("Around the 10.0-second mark", prompt)
-        self.assertIn("The shot ends close to the composition and pose of <Picture 5>.", prompt)
+        self.assertIn("The shot ends close to the composition and the relative positions of <Subject 1> and <Subject 2> of <Picture 5>.", prompt)
         self.assertIn("without cuts or frozen stills", prompt)
         self.assertTrue(status.startswith("OK"))
 
     def test_empty_shot_text_is_fine(self):
         prompt, status = K.generate_keyframe(full_bundle(), shot_text="")
-        self.assertIn("performs the action shown across the keyframe references", prompt)
+        self.assertIn("<Subject 1> and <Subject 2> perform the action shown across the keyframe references", prompt)
         self.assertTrue(status.startswith("OK"))
 
     def test_auxiliary_shot_text_and_dialogue(self):
@@ -88,20 +93,21 @@ class GenerateTest(unittest.TestCase):
         self.assertIn("slowly turns toward the camera", prompt)
         self.assertIn("<Subject 1> (S1) says, <d>[Japanese] こっちを見て</d>", prompt)
         self.assertIn("speaks a line", prompt)
+        self.assertIn("<Subject 2> does not speak.", prompt)
 
     def test_include_clothing_off(self):
         prompt, _ = K.generate_keyframe(full_bundle(include_clothing=False))
-        self.assertIn("Her clothing follows the keyframe references", prompt)
+        self.assertIn("Her clothing follows the clothing of the woman in the keyframe references", prompt)
         prompt_on, _ = K.generate_keyframe(full_bundle(include_clothing=True))
-        self.assertIn("face, hair, clothing, skin tone", prompt_on)
+        self.assertIn("she wears the outfit from <Picture 1> throughout", prompt_on)
 
     def test_retention_wording(self):
         b = K.make_keyframe_bundle(char(), [
             kf("k1", retention="fully_preserved"), None, None,
             kf("k4", retention="weak_reference")])
         prompt, _ = K.generate_keyframe(b)
-        self.assertIn("showing the exact composition, pose, framing, scene, and lighting", prompt)
-        self.assertIn("The shot begins in the composition and pose of <Picture 2>.", prompt)
+        self.assertIn("showing the exact composition, framing, scene, the relative positions of <Subject 1> and <Subject 2>, and the stage of their action, and lighting", prompt)
+        self.assertIn("The shot begins in the composition and the relative positions of <Subject 1> and <Subject 2> of <Picture 2>.", prompt)
         self.assertIn("a loose guide for the final moment", prompt)
 
     def test_no_character_warns_and_renumbers(self):

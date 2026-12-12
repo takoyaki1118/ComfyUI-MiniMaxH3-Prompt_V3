@@ -7,6 +7,9 @@
   - キーフレームは最大4枚。動画における女性と男性の位置関係と動作のガイドであり、
     1枚目=冒頭、2枚目=約1/3、3枚目=約2/3、4枚目=終端の時刻に置く。
     男性（<Subject 2>）の見た目・位置関係・動作はキーフレーム側を残す。
+  - 音声参照は任意。接続して enable が ON の場合だけ、音声参照あり用の
+    プロンプト（<Audio 1> の定義・retention・summary のタスク種別）になる。
+    未接続 / OFF の場合は音声なしの現行プロンプトのまま。
   - 各参照は enable の ON/OFF だけで切り替える。OFF のキーフレームがあっても
     残りのキーフレームの時刻（スロット位置）は動かない。
   - Picture の採番は character -> keyframe_1 -> ... -> keyframe_4 の順で、
@@ -19,8 +22,10 @@ from dataclasses import dataclass, field
 
 try:
     from .common import clean_dialogue_text, clean_prompt, normalize_and_strip_shot, normalize_tags, resolve_music
+    from .refs import AUDIO_DEF, AUDIO_RET, AUDIO_ROLES
 except ImportError:
     from common import clean_dialogue_text, clean_prompt, normalize_and_strip_shot, normalize_tags, resolve_music
+    from refs import AUDIO_DEF, AUDIO_RET, AUDIO_ROLES
 
 KEYFRAME_RETENTIONS = ["partially_preserved", "fully_preserved", "weak_reference"]
 MAX_KEYFRAMES = 4
@@ -47,10 +52,20 @@ class KeyframeRef:
 
 
 @dataclass
+class KeyframeAudioRef:
+    audios: list = field(default_factory=list)
+    desc: str = ""
+    role: str = "reference"
+    lipsync: bool = True
+    enabled: bool = True
+
+
+@dataclass
 class KeyframeBundle:
     char: KeyframeCharacterRef = None
     # スロット番号(1..4) -> KeyframeRef。有効なものだけ入る。
     keyframes: dict = field(default_factory=dict)
+    audio: KeyframeAudioRef = None
     errors: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
 
@@ -79,6 +94,8 @@ class KeyframeBundle:
             pic = self.keyframe_pic(slot)
             if pic:
                 out[f"keyframe_{slot}_image"] = (self.keyframes[slot].images[0], f"<Picture {pic}>")
+        if self.audio and self.audio.audios:
+            out["audio"] = (self.audio.audios[0], "<Audio 1>")
         return out
 
     def status(self):
@@ -90,16 +107,20 @@ class KeyframeBundle:
         return "OK " + refs
 
 
-def make_keyframe_bundle(char=None, keyframes=None):
-    """keyframes はスロット1..4に対応するリスト（None・OFF は除外される）。"""
+def make_keyframe_bundle(char=None, keyframes=None, audio=None):
+    """keyframes はスロット1..4に対応するリスト（None・OFF は除外される）。
+
+    audio は任意。None / OFF なら音声なしのプロンプトになる。
+    """
     char = char if char is not None and char.enabled else None
+    audio = audio if audio is not None and audio.enabled else None
     slots = {}
     for slot, ref in enumerate(keyframes or [], 1):
         if slot > MAX_KEYFRAMES:
             break
         if ref is not None and ref.enabled:
             slots[slot] = ref
-    b = KeyframeBundle(char, slots)
+    b = KeyframeBundle(char, slots, audio)
     err, warn = b.errors.append, b.warnings.append
     if not slots:
         err("keyframe が1枚も有効になっていません")
@@ -117,6 +138,11 @@ def make_keyframe_bundle(char=None, keyframes=None):
             warn(f"keyframe_{slot} は先頭の1枚だけ使います")
         if ref.retention not in KEYFRAME_RETENTIONS:
             err(f"keyframe_{slot}: 不明な retention: {ref.retention}")
+    if audio:
+        if not audio.audios:
+            err("audio: 音声がありません")
+        if audio.role not in AUDIO_ROLES:
+            err(f"audio: 不明な role: {audio.role}")
     return b
 
 
@@ -145,7 +171,7 @@ def _render(b):
     キーフレームには女性と男性が映っている前提。女性はキャラ参照の女性で
     置き換え、男性と二人の位置関係・動作はキーフレーム側をガイドとして残す。
     """
-    c = b.char
+    c, a = b.char, b.audio
     defs, rets = [], []
     kf_pics = ", ".join(f"<Picture {b.keyframe_pic(s)}>" for s in sorted(b.keyframes))
 
@@ -229,10 +255,21 @@ def _render(b):
             excl = ""
         rets.append(f"{pic} ({SHOT} keyframe {slot}, {where}): {ref.retention} - {what}{excl}.")
 
-    tasks = "keyframe completion + reference generation" if c and c.images else "keyframe completion"
-    summary = (f"[{tasks}] The target video is one continuous shot in which {identity}, "
+    # ---- 音声（任意: 使う場合だけ音声参照あり用の文面になる）
+    if a and a.audios:
+        lip = " The lip movements of <Subject 1> are synchronized to it." if a.lipsync else ""
+        defs.append(f"{AUDIO_DEF[a.role].format(a='<Audio 1>')}.{lip}{_sentence(a.desc)}")
+        rets.append(f"<Audio 1>: {a.role} - {AUDIO_RET[a.role].format(a='<Audio 1>')}")
+
+    tasks = ["keyframe completion"]
+    if c and c.images:
+        tasks.append("reference generation")
+    if a and a.audios:
+        tasks.append("audio reuse" if a.role.endswith("_copy") else "audio reference")
+    summary = (f"[{' + '.join(tasks)}] The target video is one continuous shot in which {identity}, "
                "while <Subject 2> and the relative positions and action of the two follow "
-               "the keyframe references in order, moving continuously between them without cuts.")
+               "the keyframe references in order, moving continuously between them without cuts."
+               + (" The voice of <Subject 1> follows <Audio 1>." if a and a.audios else ""))
     return "\n".join(defs), "\n".join(rets), summary
 
 

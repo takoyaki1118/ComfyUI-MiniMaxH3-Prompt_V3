@@ -19,16 +19,18 @@
 - Frame の attribute_transfer / weak_reference では frame_type を無視します。
 - Character の auto は ref.json の retention、無ければ fully_preserved です。
 
-## キーフレーム型（女性キャラ1枚 + キーフレーム4枚）
+## キーフレーム型（女性キャラ1枚 + キーフレーム4枚 + 音声参照・任意）
 
 画面と動作のキーフレームを先に渡し、ショット本文は補助程度で済ませるための専用セットです。
 
     Simple Keyframe Character Ref（女性キャラ1枚）─┐
     Simple Keyframe Ref ×4（スロット1〜4）────────┤
+    Simple Keyframe Audio Ref（任意）─────────────┤
                                                   ↓
     Simple Keyframe Bundle ── bundle ──→ Simple Keyframe Prompt → prompt / status
         └ character_image → keyframe_1_image → keyframe_2_image
           → keyframe_3_image → keyframe_4_image（この順で ref_images へ。None は飛ばす）
+          audio → H3 本体の音声参照へ（音声参照を使う場合のみ）
 
 - キャラ参照は1枚だけ使います（プリセット選択可、画像を繋いだ場合はそちら優先）。
   キーフレーム画像に映った女性の被写体を、キャラ参照の女性で置き換えます
@@ -50,3 +52,8 @@
   たどる本文が自動生成されます（カットや静止画の羅列にしない指示込み）。
   `style_text` は自由文のまま `detailed_description` の冒頭に入ります。
 - セリフは女性キャラ（`<Subject 1> (S1)`）のものとして入り、男性は喋らない文面になります。
+- 音声参照（Simple Keyframe Audio Ref）は任意です。接続して `enable` が ON の場合だけ
+  音声参照あり用のプロンプト（`<Audio 1>` の定義・retention・summary のタスク種別）に
+  なり、未接続 / OFF の場合は音声なしの現行プロンプトのままです。
+  `audio_role` は reference（声質の参照）/ fully_copy（そのまま再利用）/
+  partially_copy（部分再利用）/ weak_reference（緩い参照）から選びます。

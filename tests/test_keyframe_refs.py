@@ -123,6 +123,41 @@ class GenerateTest(unittest.TestCase):
         self.assertNotIn("@", status)
         self.assertIn("It then moves through", prompt)
 
+    def test_audio_off_or_unconnected_keeps_current_prompt(self):
+        base, _ = K.generate_keyframe(full_bundle())
+        self.assertNotIn("<Audio", base)
+        b_off = K.make_keyframe_bundle(
+            char(), [kf(f"k{i}") for i in range(1, 5)],
+            K.KeyframeAudioRef(audios=["a1"], enabled=False))
+        prompt_off, _ = K.generate_keyframe(b_off)
+        self.assertEqual(prompt_off, base)
+        self.assertNotIn("audio", b_off.pins())
+
+    def test_audio_on_adds_audio_prompt(self):
+        b = K.make_keyframe_bundle(
+            char(), [kf(f"k{i}") for i in range(1, 5)],
+            K.KeyframeAudioRef(audios=["a1"]))
+        self.assertEqual(b.errors, [])
+        self.assertEqual(b.pins()["audio"][1], "<Audio 1>")
+        prompt, status = K.generate_keyframe(b)
+        self.assertIn("<Audio 1> is the voice-timbre reference for <Subject 1> (S1)", prompt)
+        self.assertIn("lip movements of <Subject 1> are synchronized", prompt)
+        self.assertIn("[keyframe completion + reference generation + audio reference]", prompt)
+        self.assertIn("The voice of <Subject 1> follows <Audio 1>.", prompt)
+        self.assertIn("audio→<Audio 1>", status)
+
+    def test_audio_copy_role_and_errors(self):
+        b = K.make_keyframe_bundle(
+            char(), [kf("k1")],
+            K.KeyframeAudioRef(audios=["a1"], role="fully_copy", lipsync=False))
+        prompt, _ = K.generate_keyframe(b)
+        self.assertIn("audio reuse", prompt)
+        self.assertNotIn("lip movements", prompt)
+        b_err = K.make_keyframe_bundle(char(), [kf("k1")], K.KeyframeAudioRef(audios=[]))
+        self.assertTrue(any("audio" in e for e in b_err.errors))
+        with self.assertRaises(ValueError):
+            K.generate_keyframe(b_err)
+
     def test_style_text_verbatim(self):
         prompt, _ = K.generate_keyframe(
             full_bundle(), style_text="A fixed wide shot in soft window light")

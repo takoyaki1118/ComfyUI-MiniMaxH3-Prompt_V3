@@ -3,10 +3,15 @@
 構成:
     Simple Keyframe Character Ref（女性キャラ1枚）─┐
     Simple Keyframe Ref ×4（スロット1〜4）────────┤
+    Simple Keyframe Audio Ref（任意）─────────────┤
                                                   ↓
     Simple Keyframe Bundle ── bundle ──→ Simple Keyframe Prompt → prompt / status
         └ character_image → keyframe_1_image → ... → keyframe_4_image
           （この順で H3 本体の ref_images へ接続。OFF のピンは None なので飛ばす）
+          audio → H3 本体の音声参照へ（音声参照を使う場合のみ）
+
+音声参照は任意。接続して enable が ON の場合だけ音声参照あり用の
+プロンプトになり、未接続 / OFF の場合は音声なしの現行プロンプトになる。
 
 各参照は enable の ON/OFF だけで切り替える。ピンの付け替えは不要で、
 <Picture N> の採番と status の対応表示は Bundle が面倒を見る。
@@ -15,20 +20,21 @@ from comfy_api.latest import io
 
 try:
     from . import refstore as store
-    from .refs import SIZE_STEP, fit_size
+    from .refs import AUDIO_ROLES, SIZE_STEP, fit_size
     from .minimax_h3_refs import _images, _resize_nearest, _join
-    from .keyframe_refs import (KEYFRAME_RETENTIONS, KeyframeCharacterRef, KeyframeRef,
-                                generate_keyframe, make_keyframe_bundle)
+    from .keyframe_refs import (KEYFRAME_RETENTIONS, KeyframeAudioRef, KeyframeCharacterRef,
+                                KeyframeRef, generate_keyframe, make_keyframe_bundle)
 except ImportError:
     import refstore as store
-    from refs import SIZE_STEP, fit_size
+    from refs import AUDIO_ROLES, SIZE_STEP, fit_size
     from minimax_h3_refs import _images, _resize_nearest, _join
-    from keyframe_refs import (KEYFRAME_RETENTIONS, KeyframeCharacterRef, KeyframeRef,
-                               generate_keyframe, make_keyframe_bundle)
+    from keyframe_refs import (KEYFRAME_RETENTIONS, KeyframeAudioRef, KeyframeCharacterRef,
+                               KeyframeRef, generate_keyframe, make_keyframe_bundle)
 
 CATEGORY = "MiniMaxH3/simple"
 H3S_KF_CHAR = io.Custom("H3S_KF_CHAR")
 H3S_KEYFRAME = io.Custom("H3S_KEYFRAME")
+H3S_KF_AUDIO = io.Custom("H3S_KF_AUDIO")
 H3S_KF_BUNDLE = io.Custom("H3S_KF_BUNDLE")
 
 
@@ -107,6 +113,33 @@ class MinimaxH3SimpleKeyframeRef(io.ComfyNode):
         return io.NodeOutput(ref, enable, image, w, h)
 
 
+class MinimaxH3SimpleKeyframeAudioRef(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="MinimaxH3SimpleKeyframeAudioRef",
+            display_name="MiniMax-H3 Simple Keyframe Audio Ref",
+            category=CATEGORY,
+            description="音声参照（任意）。接続して enable が ON の場合だけ音声参照あり用の"
+                        "プロンプトになる。OFF / 未接続なら音声なしの現行プロンプト",
+            inputs=[
+                _enable(),
+                io.Audio.Input("audio", optional=True),
+                io.Combo.Input("audio_role", options=AUDIO_ROLES, default="reference",
+                               tooltip="reference: 声質の参照 / fully_copy: 音声そのまま再利用 / "
+                                       "partially_copy: 一部再利用 / weak_reference: 緩い参照"),
+                io.Boolean.Input("lipsync", default=True),
+                io.String.Input("extra", multiline=True, default="", placeholder="音声の補足"),
+            ],
+            outputs=[H3S_KF_AUDIO.Output("audio_ref"), io.Boolean.Output("enabled")],
+        )
+
+    @classmethod
+    def execute(cls, enable, audio_role, lipsync, extra, audio=None):
+        audios = [] if audio is None else [audio]
+        return io.NodeOutput(KeyframeAudioRef(audios, extra, audio_role, lipsync, enabled=enable), enable)
+
+
 class MinimaxH3SimpleKeyframeBundle(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -118,17 +151,21 @@ class MinimaxH3SimpleKeyframeBundle(io.ComfyNode):
                         "keyframe_3_image → keyframe_4_image の順に H3 本体の ref_images へ接続"
                         "（None のピンは飛ばす）",
             inputs=[H3S_KF_CHAR.Input("character", optional=True)] +
-                   [H3S_KEYFRAME.Input(f"keyframe_{n}", optional=True) for n in range(1, 5)],
+                   [H3S_KEYFRAME.Input(f"keyframe_{n}", optional=True) for n in range(1, 5)] +
+                   [H3S_KF_AUDIO.Input("audio_ref", optional=True)],
             outputs=[H3S_KF_BUNDLE.Output("bundle"), io.String.Output("status"),
                      io.Image.Output("character_image")] +
-                    [io.Image.Output(f"keyframe_{n}_image") for n in range(1, 5)],
+                    [io.Image.Output(f"keyframe_{n}_image") for n in range(1, 5)] +
+                    [io.Audio.Output("audio")],
         )
 
     @classmethod
-    def execute(cls, character=None, keyframe_1=None, keyframe_2=None, keyframe_3=None, keyframe_4=None):
-        b = make_keyframe_bundle(character, [keyframe_1, keyframe_2, keyframe_3, keyframe_4])
+    def execute(cls, character=None, keyframe_1=None, keyframe_2=None, keyframe_3=None,
+                keyframe_4=None, audio_ref=None):
+        b = make_keyframe_bundle(character, [keyframe_1, keyframe_2, keyframe_3, keyframe_4],
+                                 audio_ref)
         pins = b.pins()
-        order = ["character_image"] + [f"keyframe_{n}_image" for n in range(1, 5)]
+        order = ["character_image"] + [f"keyframe_{n}_image" for n in range(1, 5)] + ["audio"]
         return io.NodeOutput(b, b.status(), *[pins.get(k, (None, ""))[0] for k in order])
 
 
@@ -167,4 +204,5 @@ class MinimaxH3SimpleKeyframePrompt(io.ComfyNode):
 
 
 KEYFRAME_NODES = [MinimaxH3SimpleKeyframeCharacterRef, MinimaxH3SimpleKeyframeRef,
-                  MinimaxH3SimpleKeyframeBundle, MinimaxH3SimpleKeyframePrompt]
+                  MinimaxH3SimpleKeyframeAudioRef, MinimaxH3SimpleKeyframeBundle,
+                  MinimaxH3SimpleKeyframePrompt]
